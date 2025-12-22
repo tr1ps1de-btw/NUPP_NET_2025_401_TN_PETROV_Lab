@@ -1,68 +1,97 @@
-﻿using OnlineStore.Common;
-using System;
+﻿using System;
 using System.Collections.Generic;
-using System.Linq;
-using System.Security.Policy;
-using System.Text;
 using System.Threading.Tasks;
+using OnlineStore.Common;
+using OnlineStore.Infrastructure;
+using OnlineStore.Infrastructure.Models;
 
 internal class Program
 {
-    static void Main(string[] args)
+    static async Task Main(string[] args)
     {
+        Console.OutputEncoding = System.Text.Encoding.UTF8;
+
+        // 1. Перевірка моделей у пам'яті (Логіка з Common)
         var laptop = new Electronics("LapTop", 28500, "Vivibook", "Asus", "Vivobook 16 pro", 12);
-        Console.WriteLine(laptop.GetInfo());
-        var phone = new Electronics("Phone", 60000, "Iphone", "Apple", "Iphone 15 pro max", 12);
-        Console.WriteLine(phone.GetInfo());
-
-        decimal discountedPrice = phone.GetDiscountPrice(0);
-        //Console.WriteLine($"Цiна телефону зi знижкою 50%: {discountedPrice} UAH");
-
-        Console.WriteLine("");
-
         var jacket = new Clothing("Куртка", 3500, "Повсякденна", "M", "Чорний", "Хлопок");
+
+        Console.WriteLine("=== Перевірка моделей у пам'яті ===");
+        Console.WriteLine(laptop.GetInfo());
         Console.WriteLine(jacket.GetInfo());
-        var trousers = new Clothing("Штани", 1600, "ОверСайз", "M", "Синiй", "Джинс");
-        Console.WriteLine(trousers.GetInfo());
-        Console.WriteLine("");
 
-        var customer1 = new Customer("Nikita", "nikita.petrov1005@gmail.com", "Kyiv", "0958034234");
-        var admin = new Admin("Admin", "admin@mail.com", "IT", "Manager", true);
+        // 2. Робота з базою даних SQLite
+        Console.WriteLine("\n=== Робота з базою даних SQLite ===");
 
-        Order.OnOrderCreated += (newOrder) =>
+        using var db = new OnlineStoreContext();
+
+        // Ініціалізація репозиторіїв та сервісів для всіх сутностей
+        var customerService = new CrudServiceAsync<CustomerModel>(new Repository<CustomerModel>(db), db);
+        var adminService = new CrudServiceAsync<AdminModel>(new Repository<AdminModel>(db), db);
+        var orderService = new CrudServiceAsync<OrderModel>(new Repository<OrderModel>(db), db);
+
+        // --- ЗАПОВНЕННЯ ТАБЛИЦІ ADMINS ---
+        var newAdmin = new AdminModel
         {
-            Console.WriteLine($"Нове замовлення #{newOrder.OrderId} вiд {newOrder.Customer.Username}");
+            Username = "Admin_Petrov",
+            Email = "admin.petrov@gmail.com",
+            Department = "IT-Відділ",
+            HasFullAccess = true
+        };
+        await adminService.CreateAsync(newAdmin);
+        Console.WriteLine("Адміністратора збережено.");
+
+        // --- ЗАПОВНЕННЯ ТАБЛИЦІ CUSTOMERS ---
+        var newCustomer = new CustomerModel
+        {
+            Username = "Nikita Petrov",
+            Email = "nikita.petrov1005@gmail.com",
+            Address = "Kyiv",
+            PhoneNumber = "0958034234"
         };
 
-        var order = new Order(customer1, new List<Product> { phone, jacket }, "Credit Card", 0);
+        Console.WriteLine("Додавання клієнта в базу...");
+        bool isCreated = await customerService.CreateAsync(newCustomer);
 
-        Console.WriteLine("");
-        Console.WriteLine($"Покупець #{customer1.UserId}, {customer1.Username}. Сума замовлення: {order.TotalPrice()} UAH");
-        Console.WriteLine($"Статус: {order.Status}, Оплата: {order.PaymentMethod}");
-        Console.WriteLine("");
-        Customer.ShowTotalCustomers();
-
-        var productService = new CrudService<Product>();
-        productService.Create(laptop);
-        productService.Create(phone);
-
-        Console.WriteLine("\n=== Список всех товаров в CRUD ===");
-        foreach (var p in productService.ReadAll())
+        if (isCreated)
         {
-            Console.WriteLine(p.GetInfo());
+            Console.WriteLine("Клієнта успішно збережено в OnlineStore.db!");
+
+            // --- ЗАПОВНЕННЯ ТАБЛИЦІ ORDERS ---
+            // Прив'язуємо замовлення до Id щойно створеного клієнта
+            var newOrder = new OrderModel
+            {
+                CreatedAt = DateTime.Now,
+                CustomerId = newCustomer.Id // EF автоматично заповнює Id після створення
+            };
+            await orderService.CreateAsync(newOrder);
+            Console.WriteLine("Замовлення для клієнта створено.");
         }
 
-        string filePath = "products.json";
-        productService.Save(filePath);
-        Console.WriteLine($"\nТовари збережено у файл {filePath}");
+        // --- ЧИТАННЯ ТА ВИВІД ВСІХ ДАНИХ (READ) ---
+        Console.WriteLine("\n=== СПИСОК УСІХ ЗАПИСІВ ІЗ БАЗИ ===");
 
-        var newProductService = new CrudService<Product>();
-        newProductService.Load(filePath);
-        Console.WriteLine("\n=== Товари після завантаження з файлу ===");
-        foreach (var p in newProductService.ReadAll())
+        // Вивід Покупців
+        var allCustomers = await customerService.ReadAllAsync();
+        foreach (var c in allCustomers)
         {
-            Console.WriteLine(p.GetInfo());
+            Console.WriteLine($"[Клієнт] ID: {c.Id} | Ім'я: {c.Username} | Email: {c.Email}");
         }
+
+        // Вивід Адміністраторів
+        var allAdmins = await adminService.ReadAllAsync();
+        foreach (var a in allAdmins)
+        {
+            Console.WriteLine($"[Адмін] ID: {a.Id} | Ім'я: {a.Username} | Відділ: {a.Department}");
+        }
+
+        // Вивід Замовлень
+        var allOrders = await orderService.ReadAllAsync();
+        foreach (var o in allOrders)
+        {
+            Console.WriteLine($"[Замовлення] ID: {o.Id} | Дата: {o.CreatedAt} | ID Клієнта: {o.CustomerId}");
+        }
+
+        Console.WriteLine("\nПрограма завершена. Натисніть будь-яку клавішу...");
+        Console.ReadKey();
     }
 }
-
