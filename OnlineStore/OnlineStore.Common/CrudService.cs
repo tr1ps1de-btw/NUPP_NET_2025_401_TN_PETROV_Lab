@@ -1,13 +1,22 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
-using Microsoft.EntityFrameworkCore;
 using OnlineStore.Infrastructure;
-using OnlineStore.Infrastructure.Models;
 
 namespace OnlineStore.Common
 {
-    public class CrudServiceAsync<T> where T : class
+    // ОБОВ'ЯЗКОВО додаємо цей інтерфейс
+    public interface ICrudServiceAsync<T>
+    {
+        Task<bool> CreateAsync(T element);
+        Task<T?> ReadAsync(int id); // У завданні ReadAsync
+        Task<IEnumerable<T>> ReadAllAsync();
+        Task<bool> UpdateAsync(T element);
+        Task<bool> RemoveAsync(T element); // У завданні RemoveAsync
+        Task<bool> SaveAsync();
+    }
+
+    public class CrudServiceAsync<T> : ICrudServiceAsync<T> where T : class
     {
         private readonly IRepository<T> _repository;
         private readonly OnlineStoreContext _context;
@@ -24,12 +33,11 @@ namespace OnlineStore.Common
             return await SaveAsync();
         }
 
-        public async Task<T?> GetByIdAsync(int id)
+        public async Task<T?> ReadAsync(int id) // Змінив назву для відповідності інтерфейсу
         {
             return await _repository.GetByIdAsync(id);
         }
 
-        // Назва методу тепер точно ReadAllAsync
         public async Task<IEnumerable<T>> ReadAllAsync()
         {
             return await _repository.GetAllAsync();
@@ -41,13 +49,13 @@ namespace OnlineStore.Common
             return await SaveAsync();
         }
 
-        public async Task<bool> DeleteAsync(T entity)
+        public async Task<bool> RemoveAsync(T entity) // Змінив назву для відповідності інтерфейсу
         {
             await _repository.Delete(entity);
             return await SaveAsync();
         }
 
-        private async Task<bool> SaveAsync()
+        public async Task<bool> SaveAsync() // Зробив public для інтерфейсу
         {
             return await _context.SaveChangesAsync() > 0;
         }

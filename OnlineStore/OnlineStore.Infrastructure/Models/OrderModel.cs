@@ -11,6 +11,6 @@ namespace OnlineStore.Infrastructure.Models
 
         // Зовнішній ключ для зв'язку з Customer
         public int CustomerId { get; set; }
-        public virtual CustomerModel Customer { get; set; }
+        public virtual CustomerModel? Customer { get; set; }
     }
 }
