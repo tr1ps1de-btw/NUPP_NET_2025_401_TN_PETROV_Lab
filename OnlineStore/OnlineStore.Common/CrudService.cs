@@ -1,53 +1,55 @@
 ﻿using System;
 using System.Collections.Generic;
-using System.IO;                 // Для File.ReadAllText и File.WriteAllText
-using System.Text.Json;          // Для JsonSerializer
+using System.Threading.Tasks;
+using Microsoft.EntityFrameworkCore;
+using OnlineStore.Infrastructure;
+using OnlineStore.Infrastructure.Models;
 
 namespace OnlineStore.Common
 {
-    public class CrudService<T> where T : class
+    public class CrudServiceAsync<T> where T : class
     {
-        private List<T> items = new List<T>();
+        private readonly IRepository<T> _repository;
+        private readonly OnlineStoreContext _context;
 
-        public void Create(T item)
+        public CrudServiceAsync(IRepository<T> repository, OnlineStoreContext context)
         {
-            items.Add(item);
+            _repository = repository ?? throw new ArgumentNullException(nameof(repository));
+            _context = context ?? throw new ArgumentNullException(nameof(context));
         }
 
-        public List<T> ReadAll()
+        public async Task<bool> CreateAsync(T entity)
         {
-            return new List<T>(items);
+            await _repository.AddAsync(entity);
+            return await SaveAsync();
         }
 
-        public void Update(int index, T newItem)
+        public async Task<T?> GetByIdAsync(int id)
         {
-            if (index >= 0 && index < items.Count)
-            {
-                items[index] = newItem;
-            }
+            return await _repository.GetByIdAsync(id);
         }
 
-        public void Delete(int index)
+        // Назва методу тепер точно ReadAllAsync
+        public async Task<IEnumerable<T>> ReadAllAsync()
         {
-            if (index >= 0 && index < items.Count)
-            {
-                items.RemoveAt(index);
-            }
+            return await _repository.GetAllAsync();
         }
 
-        public void Save(string filePath)
+        public async Task<bool> UpdateAsync(T entity)
         {
-            var options = new JsonSerializerOptions { WriteIndented = true };
-            string json = JsonSerializer.Serialize(items, options);
-            File.WriteAllText(filePath, json);
+            await _repository.Update(entity);
+            return await SaveAsync();
         }
-        public void Load(string filePath)
-        {
-            if (!File.Exists(filePath))
-                return;
 
-            string json = File.ReadAllText(filePath);
-            items = JsonSerializer.Deserialize<List<T>>(json) ?? new List<T>();
+        public async Task<bool> DeleteAsync(T entity)
+        {
+            await _repository.Delete(entity);
+            return await SaveAsync();
+        }
+
+        private async Task<bool> SaveAsync()
+        {
+            return await _context.SaveChangesAsync() > 0;
         }
     }
 }
